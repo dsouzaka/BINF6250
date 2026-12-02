@@ -109,98 +109,116 @@ See the Project 08 README for `__init__`, `validate`, `safe_log`, `to_log_space`
 
 ### Pseudocode:
 ```
-forward_algorithm
-initialization
-        Same as viterbi, but no traceback pointers
+Class: HMMSetup:
+```
+```
 
-        Calculation
-        # log-sum-exp trick for summation of logs
-        For the range of the sequence
-            get the symbol at position i
-            initialize score dict
+log_sum_exp
+largest = max(values)
+if largest is -inf,
+    return -inf (every term is impossible)
+total = 0
+for each v in values:
+    total += exp(v-largest)
+return largest + log total
 
-            For each current state
-                initialize score holder
-
-                For each previous state:
-                    calculate the candidate using the best log score from previous state plus the probability of transitioning to current state from prev state
-                    append into score holder
-
-                Do SciPi's logsumexp for normalization
-                Add the emission probability
-
-        Termination
-        get final score column and LSE it
+check_sequence
+<...>
 ```
 
 ```
-backward_algorithm
-Initialization:
-        Set final step to 0 since nothing beyond it
-        # 0 instead of 1 because working in log space, log(1)=0
 
-        Calculation:
-        work backwards
-        for the range of the sequence starting at position - 2 and iterating backwards one step until stopping at the end of the sequence
-            establish the next window of the sequence at position i+1
-
-            for the current state
-                initialize list to hold values
-
-                for the next state
-                    calculate the backward candidate as
-                    # log transition probability for going from current state to next state + the log emission probability for next state + the observations after that as [position plus one]
-                    append these into our list
-
-                Do logsumexp on the values
-                assign the log probability for all possible next states
-
-        Termination:
-        # uses initial probabilities
-        Create empty list
-
-        For each state
-            add the initial state probability, the initial emission probability, and the backward score from that state through the rest of the seq
-            append into list
-        logsumexp on it
-
-        return sequence likelihood (beta) and the backward score table (beta_table) used to calculate it
+Class ForwardBackwardMixin
+```
 
 ```
+
+forward
+check_sequence(sequence)
+alpha_table = empty list (one dict per position)
+
+position 0: Initialization
+first_column = empty dict
+for each state:
+    first_column[state] = log_init[state] + log_emit[state][sequence[0]]
+append first_column to alpha_table
+    
+positions 1 onward: Recursion
+for each position i from 1 to len(sequence) - 1:
+    symbol = sequence[i]
+    column = empty dict
+    for each current state:
+        terms = empty list
+        for each previous state:
+            append alpha_table[i-1][previous] + log_trans[previous][current] to terms
+            column[current] = log_sum_exp(terms) + log_emit[current][symbol]
+        append column to alpha_table
+    
+Termination:
+log_px = log_sum_exp of every value in the last column
+return {"alpha": alpha_table, "log_probability": log_px}
+
+```
+
+```
+backward
+check_sequence(sequence)
+L = len(sequence)
+beta_table = list of L empty dicts (one per position)
+        
+last position: Initialization
+for each state:
+    beta_table[L-1][state] = 0.0   (log of 1, nothing left to observe)
+        
+positions L-2 down to 0: Recursion
+for each position i from L-2 down to 0:
+    next_symbol = sequence[i+1]
+        for each current state:
+            terms = empty list
+            for each next state:
+                append log_trans[current][next] + log_emit[next][next_symbol]
+                          + beta_table[i+1][next] to terms
+            beta_table[i][current] = log_sum_exp(terms)
+        
+Termination:
+log_px = log_sum_exp of (log_init[state] + log_emit[state][sequence[0]] + beta_table[0][state]) for each state
+return {"beta": beta_table, "log_probability": log_px}
+
+```
+
 ```
 forward_backward
-# Bayes Theorem, log space: 
-# P(pi_i = k | x) = f_k(i) + b_k(i) - P(x)
+forward_result = forward(sequence)
+backward_result = backward(sequence)
+alpha_table = forward_result["alpha"]
+beta_table = backward_result["beta"]
+log_px = forward_result["log_probability"]
+        
+posteriors = empty list (one dictionary per position)
+for each position i:
+    column = empty dictionary
+        for each state:
+            log_posterior = alpha_table[i][state] + beta_table[i][state] - log_px
+            column[state] = exp(log_posterior)
+        append column to posteriors
+        
+return {"posteriors": posteriors, "alpha": alpha_table, "beta": beta_table, "log_probability": log_px}
 
-Call forward_algorithm and backward_algorithm to get the total probabilities and the score tables
-check that the total probabilities for the forward and backward algorithms are equal (approx)
-
-using math.isclose, if total probability forward  ~ total probability backward
-    total probabiity
-else raise exception
-
-initialize final score table
-
-for the legth of the sequence
-    for each state
-        calculate bayes theorem in log space and then exponentiate to get the confidence 
-        put values intot he final score table
-            
 ```
 
 ### Formulas
 Forward:
-* Initialization: alpha_1(i) = pi_i * b_i(o_1)
-* Recursion: alpha_(t+1)(j) = sum[alpha_t(i)alpha_ij] * b_j(o(t+1))
-* Termination: P(O|lambda) = sum(alpha_T(i))
+* Initialization: $\alpha_1(i)$ = $\pi_i * b_i(o_1)$
+* Recursion: $\alpha_{t+1}(j)$ = $\sum[\alpha_t(i)\alpha_{ij}] * b_j(o_{t+1})$
+* Termination: $P(O|\lambda)$ = $\sum(\alpha_T(i))$
 
 Backward:
-* Initialization: Beta(i) = 1
-* Recursion: Beta(i) = sum(a_ij * b_j(o_(t+1)) * Beta_(t+1)(j))
-* Termination: P(O|lambda) = sum(pi_i * b_i(o_1) * beta_1(i))
+* Initialization: $\beta(i)$ = 1
+* Recursion: $\beta(i)$ = $\sum(a_{ij} * b_j(o_{t+1}) * \beta_{t+1}(j))$
+* Termination: $P(O|\lambda)$ = $\sum$($\pi_i * b_i(o_1)$ * $\beta_1$(i))
 
 Forward-Backward
-* P(pi_i = k | x) = f_k(i) * b_k(i) / P(x)
+* $P(\pi_i = k | x)$ = $f_k(i) * b_k(i) / P(x)$
 
 
 ## Outputs
@@ -263,6 +281,8 @@ because of the surrounding A/T positions and Exon's high self-transition (0.8).
 
 
 ### Design decisions
+- We created a function in HMMSetup for the log-sum-exp conversion instead of doing it individually in each function that needed it.
+- Our data structures continued the nested dictionary format that Viterbi used
 
 
 ## Successes
@@ -276,7 +296,7 @@ because of the surrounding A/T positions and Exon's high self-transition (0.8).
 ### Struggles
 - The Backward p(x) formula in the instructions was missing the first probability and first emission, which we realized after working through the hand calculation
 - The group switched to alpha/beta notation halfway through the project, so we had to go through and update the functions and tests
-- Communication was more limited than usual because everyone was busy over break, but instead of dividing the work, each of us wrote our own implementation and then reviewed everyone else's
+- Communication was more limited than usual because everyone was busy over break, but instead of dividing the work, each of us wrote our own implementation and then reviewed everyone else's, and all of our implementations were extremely similar, so a success for this is that creating the final implementation was very smooth. 
 
 
 # Personal Reflections
@@ -285,9 +305,11 @@ I went home to visit my family over break, so I had less time for this project t
 
 ## Other Member:
 
-## Other Member
+## Other Member: Mara
+Despite being busy with the holiday break and having less time than usual, this project was way easier to me than the Viterbi implementation. With no traceback, and therefore no pointers to maintain, the only real challenge was maintaining the correct indices for the calculations, but the overall logic for each algorithm was very straightforward. I also found it interesting that since Katelyn, Trivedi, and I have worked together a lot this semester, our individual implementations were actually nearly the same since we're all on the same page. I think that Project08 did a lot of the heavy lifting for this project with the setup, and the way that we did that meant that we didn't have to change anything from Viterbi setup to do this one. 
 
 
 # References:
 ## AI Usage:
 Katelyn - I used Claude (Anthropic) throughout this project. I used it to walk me through the algorithms using the ("AT") example with the example parameters while doing parts of the hand calculation myself. It helped me write the pseudocode from the steps of the algorithm and our group's Project 08 Viterbi pseudocode, and I wrote the code for each method. Claude pointed out errors and explained how to fix them. Claude also suggested moving the sequence checks from viterbi() into a shared check_sequence() method as well as adding log_sum_exp to HMMSetup. Claude wrote the test cells to check our results and compare them to the hand calculations and helped me merge multiple group members' pull requests at the same time. Finally, Claude drafted the Outputs section and helped me edit the Successes and Struggles sections.
+Mara - I used ChatGPT (OpenAI) to debug some indexing errors when I started the first algorithm. 
