@@ -291,8 +291,8 @@ because of the surrounding A/T positions and Exon's high self-transition (0.8).
 - Working in log space with log-sum-exp kept both algorithms stable on long sequences. On a 1,200-symbol sequence, the probability (about 10^-737) is too small for a regular float, but both methods still returned a valid log probability instead of -inf.
 - The posterior probabilities summed to 1 at every position, checking all 3 algorithms
 - We were able to reuse the HMMSetup class from Project 08 because we created it in a way that it could be added to in future projects, and we added log_sum_exp and check_sequence functions to it
-- We were all able to independently write the pseudocode and implementation for this project 
-
+- We were all able to independently write the pseudocode and discuss our understanding, and implementation for this project
+  
 ### Struggles
 - The Backward p(x) formula in the instructions was missing the first probability and first emission, which we realized after working through the hand calculation
 - The group switched to alpha/beta notation halfway through the project, so we had to go through and update the functions and tests
@@ -303,7 +303,9 @@ because of the surrounding A/T positions and Exon's high self-transition (0.8).
 ## Group Leader: Katelyn
 I went home to visit my family over break, so I had less time for this project than usual. Our group decided that each of us would write our own implementation and review each other's before combining them for the final notebook. We had set up the Project 08 code so that new algorithms could be added as mixin classes, so I could add a ForwardBackwardMixin without changing the existing structure. That meant we didn't have the problem from Project 08 of having to build the base code from scratch. Forward is also very close to Viterbi, since the main change is replacing the max with a sum, so writing its pseudocode and implementation went quickly.
 
-## Other Member:
+## Other Member: Trivedi
+This was easier to approach as we had to build of the previous project notebook. I think because I was able to understand viterbi clearly, this became easier to follow through and understand. I worked out the project's example by hand on "AT" by listing all four paths. Forward, backward and the brute force sum all gave P(x) = 0.0532, and the posterior for E at the first position came out as the share of paths that start in E, which is what made posteriors make sense to me. 
+Most of my time went into design choices. For underflow, we compared log-sum-exp with scaling, and looked at HMMER, which our Marcus suggested, since it uses rescaled probabilities for speed. We went with log-sum-exp so forward stays in the same log space as Viterbi and our hand values could be checked directly, and wrote our own helper using only math, with scipy's version noted as an option. Forward and backward also weren't exactly equal on the 1,200-symbol sequence (they differed by about 3e-11, from rounding), so we compare log P(x) with a relative tolerance instead of expecting an exact match.
 
 ## Other Member: Mara
 Despite being busy with the holiday break and having less time than usual, this project was way easier to me than the Viterbi implementation. With no traceback, and therefore no pointers to maintain, the only real challenge was maintaining the correct indices for the calculations, but the overall logic for each algorithm was very straightforward. I also found it interesting that since Katelyn, Trivedi, and I have worked together a lot this semester, our individual implementations were actually nearly the same since we're all on the same page. I think that Project08 did a lot of the heavy lifting for this project with the setup, and the way that we did that meant that we didn't have to change anything from Viterbi setup to do this one. 
@@ -313,3 +315,4 @@ Despite being busy with the holiday break and having less time than usual, this 
 ## AI Usage:
 Katelyn - I used Claude (Anthropic) throughout this project. I used it to walk me through the algorithms using the ("AT") example with the example parameters while doing parts of the hand calculation myself. It helped me write the pseudocode from the steps of the algorithm and our group's Project 08 Viterbi pseudocode, and I wrote the code for each method. Claude pointed out errors and explained how to fix them. Claude also suggested moving the sequence checks from viterbi() into a shared check_sequence() method as well as adding log_sum_exp to HMMSetup. Claude wrote the test cells to check our results and compare them to the hand calculations and helped me merge multiple group members' pull requests at the same time. Finally, Claude drafted the Outputs section and helped me edit the Successes and Struggles sections.
 Mara - I used ChatGPT (OpenAI) to debug some indexing errors when I started the first algorithm. 
+Dhaivat - I used Claude(Anthropic) in this project mostly for getting the syntax right, drafting testing code for the functions, understand the underflow problem, and finally claude suggested a brute force check based off my calculations. It also helped me organise and strcuture the README document. 
